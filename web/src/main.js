@@ -252,6 +252,7 @@ $('warn').onclick = () => $('warn').setAttribute('aria-expanded', $('warn').getA
 
 // --- the recorder, for the scoreboard teaser ------------------------------
 async function loadStatus() {
+  if (document.hidden) return; // a background tab has nobody to show it to
   try {
     const s = await (await fetch('/api/status')).json();
     const first = s.vehicles.first ? new Date(s.vehicles.first * 1000) : null;

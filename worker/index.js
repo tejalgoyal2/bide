@@ -7,7 +7,7 @@ const FEED = 'https://bct.tmix.se/gtfs-realtime/';
 const GTFS = 'https://bct.tmix.se/Tmix.Cap.TdExport.WebApi/gtfs/?operatorIds=48';
 const OP = '?operatorIds=48';
 
-const CODE_VERSION = 9;
+const CODE_VERSION = 10;
 const TICK = 10_000; // vehicle feed refreshes about every 15 s
 const TRIP_EVERY = 60_000;
 const ALERT_EVERY = 300_000;
@@ -173,6 +173,21 @@ export class Recorder extends DurableObject {
       body = new TextEncoder().encode(JSON.stringify(compactTrips(feed)));
     }
     this.sql.exec(`INSERT OR REPLACE INTO ${table} VALUES (?, ?)`, ts, await gzip(body));
+    this.counts()[table]++;
+  }
+
+  // Row counts are kept in the stored state, not worked out with COUNT(*):
+  // SQLite counts by reading every row, and Durable Objects bill (and, on the
+  // free tier, cap at 5M a day) every row read. Only the first call after a
+  // deploy, and a weekly check against drift, pay for a real count.
+  counts(recount = false) {
+    const st = this.state;
+    if (!st.n || recount) {
+      st.n = {};
+      for (const t of ['vp', 'tu', 'al']) st.n[t] = this.sql.exec(`SELECT COUNT(*) n FROM ${t}`).one().n;
+      st.countedAt = Date.now();
+    }
+    return st.n;
   }
 
   // A stop counts as reached once a report shows the bus past it, or stopped
@@ -287,7 +302,14 @@ export class Recorder extends DurableObject {
 
   async prune() {
     const cut = Math.floor(Date.now() / 1000) - KEEP_DAYS * 86400;
-    for (const t of ['vp', 'tu', 'al']) this.sql.exec(`DELETE FROM ${t} WHERE ts < ?`, cut);
+    const n = this.counts();
+    for (const t of ['vp', 'tu', 'al']) {
+      // The rows about to go are the only ones counted, and the delete reads them anyway.
+      const gone = this.sql.exec(`SELECT COUNT(*) n FROM ${t} WHERE ts < ?`, cut).one().n;
+      this.sql.exec(`DELETE FROM ${t} WHERE ts < ?`, cut);
+      n[t] -= gone;
+    }
+    if (Date.now() - (this.state.countedAt || 0) > 7 * 86400_000) this.counts(true);
   }
 
   noteGtfs(name) {
@@ -395,8 +417,15 @@ export class Recorder extends DurableObject {
   }
 
   status() {
-    const one = (q) => this.sql.exec(q).one();
-    const count = (t) => one(`SELECT COUNT(*) n, MIN(ts) first, MAX(ts) last FROM ${t}`);
+    const n = this.counts();
+    // MIN and MAX are each a single step on the primary key, but only when
+    // asked for separately: together SQLite scans the whole table.
+    const one = (q) => this.sql.exec(q).one().v;
+    const count = (t) => ({
+      n: n[t],
+      first: one(`SELECT MIN(ts) v FROM ${t}`),
+      last: one(`SELECT MAX(ts) v FROM ${t}`),
+    });
     return {
       code: CODE_VERSION,
       vehicles: count('vp'),
