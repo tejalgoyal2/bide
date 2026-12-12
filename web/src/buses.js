@@ -288,6 +288,7 @@ export function createBuses(scene, transit, world, tagLayer) {
   };
 
   async function poll() {
+    if (document.hidden) return; // nobody is watching; the next visible moment catches up
     try {
       const res = await fetch('/api/live', { cache: 'no-store' });
       if (res.ok) ingest(decodeVehicles(new Uint8Array(await res.arrayBuffer())));
@@ -315,6 +316,7 @@ export function createBuses(scene, transit, world, tagLayer) {
     }
   }
   async function pollDelays() {
+    if (document.hidden) return;
     try {
       const r = await fetch('/api/delays');
       if (r.ok) delays = (await r.json()).d || {};
@@ -403,6 +405,8 @@ export function createBuses(scene, transit, world, tagLayer) {
   tripsReady.then(seed).then(() => {
     poll();
     setInterval(poll, 10000);
+    // Back from another tab: catch up now rather than at the next tick.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); pollDelays(); } });
   });
   pollDelays();
   setInterval(pollDelays, 30000);

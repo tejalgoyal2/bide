@@ -398,6 +398,7 @@ setInterval(loadScores, 30 * 60e3);
 
 // --- Victoria right now, and service alerts ---------------------------------
 async function loadNow() {
+  if (document.hidden) return;
   try {
     const w = weather.state.weather;
     const q = w ? `?weather=${encodeURIComponent(`${w.temp}°C, ${w.text}, wind ${w.wind} km/h`)}` : '';
@@ -409,6 +410,7 @@ setTimeout(loadNow, 2500);
 setInterval(loadNow, 5 * 60e3);
 
 async function loadAlerts() {
+  if (document.hidden) return;
   try {
     const alerts = (await (await fetch('/api/alerts')).json()).filter((a) => a.header || a.description);
     const chip = $('alerts-open');
@@ -424,6 +426,9 @@ async function loadAlerts() {
 }
 loadAlerts();
 setInterval(loadAlerts, 5 * 60e3);
+// Polling pauses in a background tab (each call is a Worker and Durable Object
+// request against the free tier's daily caps); catch up when it comes back.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadNow(); loadAlerts(); loadStatus(); } });
 $('alerts-open').onclick = () => $('alerts').classList.remove('hidden');
 $('alerts').querySelector('.close').onclick = () => $('alerts').classList.add('hidden');
 
