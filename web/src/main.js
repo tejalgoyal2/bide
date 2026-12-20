@@ -371,13 +371,14 @@ function openFromHash() {
 }
 for (const el of Object.values(panels)) el.querySelector('.close').onclick = () => hidePanel();
 $('score-open').onclick = (e) => showPanel('score', e.currentTarget);
+$('proof').onclick = (e) => showPanel('score', e.currentTarget);
 $('guide-open').onclick = (e) => showPanel('guide', e.currentTarget);
 $('alerts-open').onclick = (e) => showPanel('alerts', e.currentTarget);
 $('guide-hint').onclick = (e) => showPanel('guide', e.currentTarget);
 
 // Anything pressed outside the open panel or the Layers sheet closes it. A
 // press on the map closes the panel only: it doesn't also pick a bus.
-const OPENERS = '#score-open, #guide-open, #alerts-open, #guide-hint, #layers-toggle';
+const OPENERS = '#score-open, #proof, #guide-open, #alerts-open, #guide-hint, #layers-toggle';
 document.addEventListener('pointerdown', (e) => {
   const t = e.target;
   if (openName && !panels[openName].contains(t) && !t.closest(OPENERS)) {
@@ -492,6 +493,11 @@ async function loadScores() {
     const fair = (x) => (x.overall.officialFixed || x.overall.official).mae;
     const trained = days.filter((x) => x.params?.used?.from && x.params.used.from !== 'defaults').slice(0, 14);
     const wins = trained.filter((x) => Math.min(x.overall.bide.mae, x.overall.bidePlus.mae) < fair(x) * 0.99).length;
+    if (trained.length >= 3) {
+      const plus = trained.filter((x) => x.overall.bidePlus.mae < fair(x) * 0.99).length;
+      $('proof-head').textContent = `bide+ beat BC Transit on ${plus} of the last ${trained.length} days`;
+      $('proof-sub').textContent = `${d.events >= 1e6 ? `About ${(d.events / 1e6).toFixed(1)} million predictions` : 'Every prediction'} scored against real arrivals each day. See the proof →`;
+    }
     const streak = trained.length >= 3 ? `<p class="streak"><b>${wins} of the last ${trained.length}</b> scored days, bide's better model was closer than BC Transit's own times (clock-corrected).</p>` : '';
     const stat = (name, v, cls) => `<div class="stat-big ${cls}"><span>${name}</span><b>${mmss(v.mae)}</b><small>average miss · within a minute ${Math.round(v.within60)}% of the time</small></div>`;
     const history = days.slice(0, 7).map((x) => {
@@ -506,6 +512,9 @@ async function loadScores() {
           ? `BC Transit's own arrival times were closer, missing by <em>${mmss(o.official.mae)}</em> on average; ${label[k]} missed by ${mmss(o[k].mae)}.`
           : `${label[k]} and BC Transit finished level, both missing by about <em>${mmss(o.official.mae)}</em> on average.`}</p>
       <div class="stat-pair">${stat('BC Transit', o.official, 'bct')}${stat(label[k], o[k], 'us')}</div>
+      <p class="gloss"><b>Average miss</b> is how far off a predicted arrival time was, averaged over every prediction. Lower is better. ${k === 'bidePlus'
+        ? "<b>bide+</b> is bide's own model blended with BC Transit's forecast."
+        : "<b>bide</b> is bide's own model, built from the timetable and where the buses are."}</p>
       ${streak}
       ${d.feedClockOffset > 0.5
         ? `<p class="note">BC Transit's feed ran on the wrong clock that day, an hour out with no delays reported. bide spotted it from where the buses actually were and corrected for it.</p>`
@@ -518,9 +527,11 @@ async function loadScores() {
       <ul class="days">${history}</ul>
       <p class="muted small">${d.events.toLocaleString()} predictions checked against ${d.arrivals.toLocaleString()} real arrivals on ${d.trips.toLocaleString()} trips. A new day is scored every morning.</p>`;
     $('score-method').textContent = d.method;
+    const dayShort = new Date(d.date + 'T12:00:00').toLocaleDateString('en-CA', { month: 'short', day: 'numeric' });
     $('s-recorded').textContent = ahead
-      ? `${dayName(d.date)}: ${label[k]} ${short(o[k].mae)} vs BC Transit ${short(o.official.mae)}`
-      : `${dayName(d.date)}: BC Transit ${short(o.official.mae)}, ${label[k]} ${short(o[k].mae)}`;
+      ? `${dayShort} · ${label[k]} ${short(o[k].mae)} vs BC Transit ${short(o.official.mae)}`
+      : `${dayShort} · BC Transit ${short(o.official.mae)}, ${label[k]} ${short(o[k].mae)}`;
+    $('score-open').title = 'Average miss of the predicted arrival times, in minutes:seconds. Lower is better.';
     scoresShown = true;
   } catch (e) {
     console.warn('scores', e);
@@ -892,6 +903,7 @@ function frame() {
     $('s-buses').textContent = st.n || '–';
     $('s-standing').textContent = st.n ? st.standing : '–';
     $('s-late').textContent = st.withDelay ? st.late : '–';
+    $('s-line').textContent = st.n ? `${st.n} buses on the road${st.late ? ` · ${st.late} running late` : ''}` : 'Looking for buses…';
     $('s-bunch').textContent = st.n ? buses.bunches.length : '–';
     const age = buses.feedAge();
     const down = age > 600, late = age > 90;
