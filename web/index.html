@@ -16,7 +16,7 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <canvas id="scene"></canvas>
+    <canvas id="scene" role="img" aria-label="Live 3D map of Greater Victoria with every bus moving on it"></canvas>
     <div id="labels"></div>
     <div id="tags"></div>
     <div id="streets"></div>
@@ -55,7 +55,7 @@
     <aside id="layers" class="card">
       <button id="layers-toggle" aria-expanded="false">Layers</button>
       <div class="layer-title">Colour buses by</div>
-      <div class="seg" id="mode">
+      <div class="seg" id="mode" role="group" aria-label="Colour buses by">
         <button data-mode="lateness" class="on">Lateness</button>
         <button data-mode="crowding">Crowding</button>
         <button data-mode="route">Route</button>
@@ -93,14 +93,14 @@
     </section>
 
     <footer id="timebar" class="card">
-      <button id="play" title="Play the day">▶</button>
-      <div id="dial">
+      <button id="play" title="Play the day" aria-label="Play the day" aria-pressed="false">▶</button>
+      <div id="dial" role="slider" tabindex="0" aria-label="Time of day" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="24">
         <div id="dial-track"></div>
         <div id="dial-fill"></div>
         <div id="dial-head"><span id="dial-time"></span></div>
         <div id="dial-ticks"></div>
       </div>
-      <button id="live" class="on">Live</button>
+      <button id="live" class="on" aria-pressed="true">Live</button>
       <div id="day-type"></div>
     </footer>
 

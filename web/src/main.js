@@ -93,9 +93,12 @@ function setHour(h, { live = false } = {}) {
   time.hour = ((h % 24) + 24) % 24;
   time.live = live;
   $('live').classList.toggle('on', live);
+  $('live').setAttribute('aria-pressed', live);
   document.body.classList.toggle('scrubbing', !live);
   $('dial-head').style.left = `${(time.hour / 24) * 100}%`;
   $('dial-time').textContent = fmtHour(time.hour);
+  $('dial').setAttribute('aria-valuenow', time.hour.toFixed(2));
+  $('dial').setAttribute('aria-valuetext', fmtHour(time.hour));
   $('day-type').textContent = `${{ weekday: 'Weekday', saturday: 'Saturday', sunday: 'Sunday' }[time.day]} timetable · buses stay live`;
   network.setTime(time.day, time.hour);
 }
@@ -106,26 +109,39 @@ const dialTo = (e) => {
   const r = dial.getBoundingClientRect();
   setHour(Math.max(0, Math.min(23.99, ((e.clientX - r.left) / r.width) * 24)));
 };
+function setPlaying(on) {
+  time.playing = on;
+  $('play').classList.toggle('on', on);
+  $('play').setAttribute('aria-pressed', on);
+  $('play').setAttribute('aria-label', on ? 'Pause' : 'Play the day');
+  $('play').textContent = on ? '❚❚' : '▶';
+}
 dial.addEventListener('pointerdown', (e) => {
   dial.setPointerCapture(e.pointerId);
-  time.playing = false;
-  $('play').classList.remove('on');
+  setPlaying(false);
   dialTo(e);
 });
 dial.addEventListener('pointermove', (e) => e.buttons && dialTo(e));
+// The dial is a slider: arrows move a quarter hour (Shift or Page keys, a whole hour).
+dial.addEventListener('keydown', (e) => {
+  const by = { ArrowRight: 0.25, ArrowUp: 0.25, ArrowLeft: -0.25, ArrowDown: -0.25, PageUp: 1, PageDown: -1 }[e.key];
+  const to = e.key === 'Home' ? 0 : e.key === 'End' ? 23.99 : by === undefined ? null : time.hour + by * (e.shiftKey ? 4 : 1);
+  if (to == null) return;
+  e.preventDefault();
+  setPlaying(false);
+  setHour(Math.max(0, Math.min(23.99, to)));
+});
 $('live').onclick = () => {
   const c = victoriaClock();
   time.day = dayTypeOf(c.weekday);
-  time.playing = false;
-  $('play').classList.remove('on');
+  setPlaying(false);
   setHour(c.hour, { live: true });
 };
 $('play').onclick = () => {
-  time.playing = !time.playing;
-  $('play').classList.toggle('on', time.playing);
-  $('play').textContent = time.playing ? '❚❚' : '▶';
+  setPlaying(!time.playing);
   if (time.playing) time.live = false;
   $('live').classList.toggle('on', false);
+  $('live').setAttribute('aria-pressed', 'false');
 };
 
 // --- layers and legend ---------------------------------------------------
@@ -140,7 +156,10 @@ const LEGENDS = {
 };
 function setMode(m) {
   buses.setMode(m);
-  document.querySelectorAll('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
+  document.querySelectorAll('#mode button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.mode === m);
+    b.setAttribute('aria-pressed', b.dataset.mode === m);
+  });
   $('legend').innerHTML = LEGENDS[m]();
 }
 $('mode').onclick = (e) => e.target.dataset.mode && setMode(e.target.dataset.mode);
@@ -586,7 +605,7 @@ controls.state.onTap = (x, y) => {
 
 // A stop's departures board: every bus still due in the next 75 minutes,
 // BC Transit's time beside bide's (whichever model won the last scored day).
-let stopOpen = null, stopData = null, stopTimer = 0;
+let stopOpen = null, stopData = null, stopTimer = 0, lastRows = '';
 function openStop(st) {
   clearTimeout(stopTimer);
   if (st) closeLayers();
@@ -597,7 +616,7 @@ function openStop(st) {
   if (!st) return;
   $('st-name').textContent = st.name;
   $('st-id').textContent = `Stop ${st.id}`;
-  $('st-rows').innerHTML = '<li class="muted">Asking the recorder…</li>';
+  $('st-rows').innerHTML = lastRows = '<li class="muted">Asking the recorder…</li>';
   loadStop();
 }
 async function loadStop() {
@@ -619,7 +638,7 @@ function renderStop() {
   const key = d.model?.best === 'bide' ? 'bide' : 'plus';
   $('st-model').textContent = key === 'bide' ? 'bide' : 'bide+';
   const rows = d.rows.filter((r) => Math.max(r.official, r[key]) > now - 30);
-  $('st-rows').innerHTML = rows.length
+  const html = rows.length
     ? rows.map((r) => {
       const t = buses.tripInfo(r.trip), rt = t ? buses.routes[t[0]] : null;
       const short = rt?.short ?? r.route.replace('-VIC', '');
@@ -631,6 +650,7 @@ function renderStop() {
         `<span>${fmtMin(r.official, now)}</span><b>${fmtMin(r[key], now)}${tag}</b></li>`;
     }).join('')
     : '<li class="muted">No buses due here in the next 75 minutes.</li>';
+  if (html !== lastRows) $('st-rows').innerHTML = lastRows = html;
   $('st-note').textContent = d.off ? `BC Transit's feed clock is ${Math.abs(d.off / 3600)} h out right now; bide corrects it.` : '';
 }
 setInterval(renderStop, 1000);
