@@ -217,6 +217,8 @@ body.loading #timebar { transform: translate(-50%, 10px); }
 
 #score:focus, #alerts:focus, #guide:focus { outline: none; }
 #score h2, #alerts h2, #guide h2 { padding-right: 32px; }
+/* The big panels are opaque: the blur doesn't separate them from the cards underneath. */
+#score, #alerts, #guide { background: linear-gradient(180deg, var(--glass-hi) 0%, rgba(255, 255, 255, 0) 38%), var(--paper-solid); }
 #score, #alerts, #guide { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; padding: 24px 26px; z-index: 5; }
 #score.hidden, #alerts.hidden, #guide.hidden { transform: translate(-50%, -46%) !important; }
 #alerts h2 { font-weight: 800; font-size: 22px; letter-spacing: -0.02em; margin: 0 0 12px; }
@@ -279,6 +281,9 @@ body.night .alerts-chip { color: #f1c27d; }
   #layers.open { left: 12px; width: auto; bottom: 80px; padding: 12px; z-index: 4; background: var(--paper-solid); }
   #layers.open #layers-toggle { margin-bottom: 10px; padding: 9px; }
   #layers.open #layers-toggle::after { content: ' · done'; color: var(--muted); font-weight: 500; }
+  #layer-list summary { display: none; } /* the sheet's own header already says Layers */
+  /* With a card open, the chips behind it would show through; they come back when it closes. */
+  body.has-bus #stats, body.has-bus #layers, body.has-stop #stats, body.has-stop #layers { visibility: hidden; opacity: 0; pointer-events: none; }
   #bus, #stopcard { left: 12px; right: 12px; width: auto; bottom: 80px; z-index: 5; }
   #day-type { display: none; }
 }
