@@ -336,6 +336,7 @@ function syncHistory() {
   clearTimeout(syncTimer);
   syncTimer = setTimeout(() => {
     const open = anyOpen();
+    controls.state.hold = open; // the idle drift waits while something is open
     const url = location.pathname + location.search + (openName ? '#' + openName : '');
     if (open && !hasEntry) { history.pushState({ ui: 1 }, '', url); hasEntry = true; }
     else if (open) { if (location.pathname + location.search + location.hash !== url) history.replaceState({ ui: 1 }, '', url); }
@@ -837,6 +838,7 @@ setTimeout(() => {
   controls.flyTo(HOME, 5200);
 }, 250);
 const introStart = performance.now() + 250;
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 setTimeout(() => document.body.classList.remove('loading'), 2800);
 
 // --- loop -----------------------------------------------------------------
@@ -847,7 +849,7 @@ let lastLiveTick = -1;
 function frame() {
   const dt = Math.min(0.05, clock.getDelta());
   const t = clock.elapsedTime;
-  const k = Math.min(1, Math.max(0, (performance.now() - introStart) / 3600));
+  const k = REDUCED ? 1 : Math.min(1, Math.max(0, (performance.now() - introStart) / 3600));
   shared.uRise.value = 1 - (1 - k) ** 3;
 
   if (time.playing) {

@@ -486,3 +486,13 @@ body.has-stop #nav { right: 360px; }
   body.has-bus #nav, body.has-stop #nav { display: none; }
 }
 .sep { font-style: normal; margin: 0 0.4em; opacity: 0.7; }
+
+/* Less motion: panels fade without sliding, nothing pulses. */
+@media (prefers-reduced-motion: reduce) {
+  .card, .card.hidden, .guide-hint { transition: opacity 0.2s ease, background 1.5s ease, color 1.5s ease, visibility 0s linear 0.2s; }
+  .card:not(.hidden) { transition-delay: 0s; }
+  .hidden { transform: none !important; }
+  #score.hidden, #alerts.hidden, #guide.hidden { transform: translate(-50%, -50%) !important; }
+  .guide-hint, .guide-hint.on { transform: translate(-50%, 0); }
+  .score-teaser .dot, .dots::after { animation: none; }
+}

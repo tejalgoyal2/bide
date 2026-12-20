@@ -155,9 +155,11 @@ export function createControls(camera, dom, groundY) {
     { passive: false },
   );
 
+  // Someone who asked for less motion gets the view moved at once, and no slow drift.
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   function flyTo(to, ms = 2600) {
     s.flight = {
-      t0: performance.now(), ms,
+      t0: performance.now(), ms: reduced ? 1 : ms,
       from: { x: s.target.x, z: s.target.z, dist: s.dist, polar: s.polar, azimuth: s.azimuth },
       to: { x: s.target.x, z: s.target.z, dist: s.dist, polar: s.polar, azimuth: s.azimuth, ...to },
     };
@@ -195,7 +197,7 @@ export function createControls(camera, dom, groundY) {
         s.target.z -= (dz / r) * (r - 1) * CORE_R.y * 0.95 * k;
       }
       // After a while untouched, the view slowly turns, like a held breath.
-      if (now - s.lastInput > 30000 && !mode) s.azimuth += dt * 0.012;
+      if (now - s.lastInput > 30000 && !mode && !reduced && !s.hold) s.azimuth += dt * 0.012;
     }
     const gy = groundY(s.target.x, -s.target.z);
     s.target.y += (gy - s.target.y) * (1 - Math.exp(-dt * 3));
