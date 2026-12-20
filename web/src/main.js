@@ -200,6 +200,7 @@ $('layers-toggle').onclick = () => {
   const open = $('layers').classList.toggle('open');
   $('layers-toggle').setAttribute('aria-expanded', open);
   if (open) { $('layer-list').open = true; hidePanel(false); }
+  syncHistory();
 };
 $('t-labels').onchange = (e) => ($('labels').style.display = e.target.checked ? '' : 'none');
 // Home: looking north over the Inner Harbour, downtown and on up the peninsula.
@@ -299,6 +300,7 @@ function closeLayers(restore = false) {
   $('layers').classList.remove('open');
   $('layers-toggle').setAttribute('aria-expanded', 'false');
   if (restore) $('layers-toggle').focus({ preventScroll: true });
+  syncHistory();
 }
 function showPanel(name, from = document.activeElement) {
   if (openName === name) return;
@@ -311,6 +313,7 @@ function showPanel(name, from = document.activeElement) {
   openedFrom = from === $('guide-hint') ? $('guide-open') : inSheet ? $('layers-toggle') : from;
   panels[name].classList.remove('hidden');
   panels[name].focus({ preventScroll: true });
+  syncHistory();
 }
 function hidePanel(restore = true) {
   if (!openName) return;
@@ -319,6 +322,52 @@ function hidePanel(restore = true) {
   openName = openedFrom = null;
   if (restore && back?.isConnected && back !== document.body) back.focus({ preventScroll: true });
   if (document.activeElement?.closest?.('.hidden')) document.activeElement.blur();
+  syncHistory();
+}
+
+// The phone's back button. While a panel, card or sheet is open there is one
+// extra history entry, so Back closes it instead of leaving the site; closing
+// it any other way takes that entry away again. The open panel is in the URL
+// (#score, #guide), so those can be linked to. Changes are batched, so
+// closing one thing and opening another in the same moment is one step.
+let hasEntry = false, syncTimer = 0;
+const anyOpen = () => !!(openName || selected || stopOpen || $('layers').classList.contains('open'));
+function syncHistory() {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => {
+    const open = anyOpen();
+    const url = location.pathname + location.search + (openName ? '#' + openName : '');
+    if (open && !hasEntry) { history.pushState({ ui: 1 }, '', url); hasEntry = true; }
+    else if (open) { if (location.pathname + location.search + location.hash !== url) history.replaceState({ ui: 1 }, '', url); }
+    else if (hasEntry) {
+      hasEntry = false;
+      if (history.state?.landed) history.replaceState(null, '', location.pathname + location.search);
+      else if (history.state?.ui) history.back();
+    }
+  }, 0);
+}
+addEventListener('popstate', (e) => {
+  const name = location.hash.slice(1);
+  if (e.state?.ui && panels[name]) { // forward onto a panel
+    hasEntry = true;
+    showPanel(name);
+    return;
+  }
+  hasEntry = false;
+  hidePanel();
+  closeLayers();
+  if (stopOpen) openStop(null);
+  if (selected) select(null);
+  if (e.state?.ui) history.replaceState(null, '', location.pathname + location.search);
+  else openFromHash(); // a #score or #guide link pasted into the open page
+});
+// A link to #score or #guide opens that panel; closing it drops the hash.
+function openFromHash() {
+  const name = location.hash.slice(1);
+  if (name !== 'score' && name !== 'guide') return;
+  history.replaceState({ ui: 1, landed: 1 }, '', location.href);
+  hasEntry = true;
+  showPanel(name, null);
 }
 for (const el of Object.values(panels)) el.querySelector('.close').onclick = () => hidePanel();
 $('score-open').onclick = (e) => showPanel('score', e.currentTarget);
@@ -351,7 +400,7 @@ addEventListener('keydown', (e) => {
 });
 try {
   if (!localStorage.getItem('bide-guided')) {
-    setTimeout(() => $('guide-hint').classList.add('on'), 6000);
+    setTimeout(() => !openName && $('guide-hint').classList.add('on'), 6000);
     setTimeout(() => $('guide-hint').classList.remove('on'), 16000);
     localStorage.setItem('bide-guided', '1');
   }
@@ -579,6 +628,7 @@ function select(b) {
   if (b) closeLayers();
   if (b !== selected) { tripData = null; $('b-next').hidden = true; }
   selected = b;
+  syncHistory();
   $('bus').classList.toggle('hidden', !b);
   document.body.classList.toggle('has-bus', !!b);
   const r = b && buses.routes[b.route];
@@ -626,6 +676,7 @@ function openStop(st) {
   clearTimeout(stopTimer);
   if (st) closeLayers();
   stopOpen = st; stopData = null; stopFailed = false;
+  syncHistory();
   stops.select(st ? st.i : null);
   $('stopcard').classList.toggle('hidden', !st);
   document.body.classList.toggle('has-stop', !!st);
@@ -871,4 +922,5 @@ renderer.setAnimationLoop(frame);
 // ?at=8.5 opens the map at 8:30 am instead of now; handy for sharing a moment.
 const at = new URLSearchParams(location.search).get('at');
 if (at != null && !Number.isNaN(+at)) setHour(+at);
+openFromHash();
 window.bide = { controls, setHour, time, buses, camera, scene, renderer, frame, select, eggs, stops, openStop };
