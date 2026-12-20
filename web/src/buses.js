@@ -212,6 +212,7 @@ export function createBuses(scene, transit, world, tagLayer) {
   const buses = new Map();
   let delays = {};
   let feedTs = 0;
+  let lastNew = null; // when a poll last brought a newer feed
   let mode = 'lateness';
 
   const box = new THREE.BoxGeometry(1, 1, 1);
@@ -330,6 +331,7 @@ export function createBuses(scene, transit, world, tagLayer) {
   function ingest(feed, seeding = false) {
     if (feed.ts <= feedTs) return;
     feedTs = feed.ts;
+    if (!seeding) lastNew = clock();
     const now = Date.now() / 1000, rx = clock();
     for (const v of feed.vehicles) {
       if (!v.lat) continue;
@@ -403,10 +405,11 @@ export function createBuses(scene, transit, world, tagLayer) {
   }
 
   tripsReady.then(seed).then(() => {
+    lastNew = clock();
     poll();
     setInterval(poll, 10000);
     // Back from another tab: catch up now rather than at the next tick.
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); pollDelays(); } });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (lastNew != null) lastNew = clock(); poll(); pollDelays(); } });
   });
   pollDelays();
   setInterval(pollDelays, 30000);
@@ -555,6 +558,8 @@ export function createBuses(scene, transit, world, tagLayer) {
     // [route index, shape index, direction, headsign index] for a trip id.
     tripInfo: (id) => trips?.[id],
     get feedTs() { return feedTs; },
+    // Seconds since a poll last brought new bus positions (null before polling starts).
+    feedAge: () => (lastNew == null ? null : clock() - lastNew),
     stats() {
       let n = 0, standing = 0, late = 0, withDelay = 0, sum = 0;
       for (const b of buses.values()) {

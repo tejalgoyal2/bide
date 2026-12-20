@@ -37,6 +37,7 @@
         <span class="brand-place">Victoria, live</span>
       </div>
       <div class="brand-meta"><span id="clock">--:--</span><span id="weather"></span></div>
+      <p id="feed-warn" class="feed-warn" role="status" hidden></p>
       <button id="warn" class="warn" hidden aria-expanded="false"></button>
       <button id="cond-sum" class="cond-sum" aria-expanded="false" aria-controls="cond" title="Show live conditions"><span id="cond-line">Live conditions</span><i class="chev" aria-hidden="true"></i></button>
       <dl id="cond" class="cond">
@@ -153,7 +154,7 @@
         Every BC Transit arrival prediction is recorded, then checked against when the bus actually got there.
         bide's models answer exactly the same questions, using only what was known at the time.
       </p>
-      <div id="score-body"><p class="muted">Loading the latest scored day…</p></div>
+      <div id="score-body" aria-live="polite"><p class="muted">Loading the latest scored day…</p></div>
       <details class="method">
         <summary>How it's scored</summary>
         <p id="score-method"></p>

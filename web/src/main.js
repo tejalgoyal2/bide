@@ -410,10 +410,24 @@ function routesHtml(d, k) {
     <p class="muted small">Average miss per route: grey BC Transit, coral ${k === 'bide' ? 'bide' : 'bide+'}. Routes with at least 3,000 checks.</p>`;
 }
 
+// Until a day has loaded, say what's wrong instead of leaving "Loading…" up.
+let scoresShown = false;
+const scoreNote = (html) => { if (!scoresShown) $('score-body').innerHTML = html; };
+$('score-body').onclick = (e) => {
+  if (!e.target.closest('.retry')) return;
+  $('score-body').innerHTML = '<p class="muted">Loading the latest scored day…</p>';
+  loadScores();
+};
 async function loadScores() {
   try {
-    const days = await (await fetch('/api/scores')).json();
-    if (!days.length) return;
+    const res = await fetch('/api/scores');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const days = await res.json();
+    if (!Array.isArray(days)) throw new Error('unexpected reply');
+    if (!days.length) {
+      scoreNote('<p class="muted">No days are scored yet. bide scores one every morning, once it has a full day of recordings.</p>');
+      return;
+    }
     const d = days[0];
     const o = d.overall;
     const partial = d.partialFrom
@@ -458,8 +472,10 @@ async function loadScores() {
     $('s-recorded').textContent = ahead
       ? `${dayName(d.date)}: ${label[k]} ${short(o[k].mae)} vs BC Transit ${short(o.official.mae)}`
       : `${dayName(d.date)}: BC Transit ${short(o.official.mae)}, ${label[k]} ${short(o[k].mae)}`;
+    scoresShown = true;
   } catch (e) {
     console.warn('scores', e);
+    scoreNote('<p class="muted">The scoreboard didn\'t load. <button class="retry">Try again</button></p>');
   }
 }
 loadScores();
@@ -605,35 +621,50 @@ controls.state.onTap = (x, y) => {
 
 // A stop's departures board: every bus still due in the next 75 minutes,
 // BC Transit's time beside bide's (whichever model won the last scored day).
-let stopOpen = null, stopData = null, stopTimer = 0, lastRows = '';
+let stopOpen = null, stopData = null, stopTimer = 0, stopFailed = false, lastRows = '';
 function openStop(st) {
   clearTimeout(stopTimer);
   if (st) closeLayers();
-  stopOpen = st; stopData = null;
+  stopOpen = st; stopData = null; stopFailed = false;
   stops.select(st ? st.i : null);
   $('stopcard').classList.toggle('hidden', !st);
   document.body.classList.toggle('has-stop', !!st);
   if (!st) return;
   $('st-name').textContent = st.name;
   $('st-id').textContent = `Stop ${st.id}`;
-  $('st-rows').innerHTML = lastRows = '<li class="muted">Asking the recorder…</li>';
+  $('st-rows').innerHTML = lastRows = '<li class="muted">Loading departures…</li>';
+  $('st-note').textContent = '';
   loadStop();
 }
 async function loadStop() {
   const st = stopOpen;
   if (!st) return;
-  stopTimer = setTimeout(loadStop, 20_000);
   try {
     const sent = Date.now() / 1000;
-    const d = await (await fetch('/api/stop?id=' + encodeURIComponent(st.id))).json();
+    const res = await fetch('/api/stop?id=' + encodeURIComponent(st.id));
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const d = await res.json();
     if (stopOpen !== st) return;
-    stopData = d && { ...d, skew: d.now - sent };
-  } catch { /* keep the last board */ }
+    if (!d?.rows) throw new Error('no board');
+    stopData = { ...d, skew: d.now - sent };
+    stopFailed = false;
+  } catch {
+    if (stopOpen !== st) return;
+    stopFailed = true; // keep the last board, and say it may be old
+  }
+  stopTimer = setTimeout(loadStop, stopFailed && !stopData ? 5_000 : 20_000);
   renderStop();
 }
 function renderStop() {
   const d = stopData;
-  if (!stopOpen || !d) return;
+  if (!stopOpen) return;
+  if (!d) {
+    if (stopFailed) {
+      const html = '<li class="muted">Couldn\'t load departures. Trying again…</li>';
+      if (html !== lastRows) $('st-rows').innerHTML = lastRows = html;
+    }
+    return;
+  }
   const now = Date.now() / 1000 + d.skew;
   const key = d.model?.best === 'bide' ? 'bide' : 'plus';
   $('st-model').textContent = key === 'bide' ? 'bide' : 'bide+';
@@ -651,7 +682,9 @@ function renderStop() {
     }).join('')
     : '<li class="muted">No buses due here in the next 75 minutes.</li>';
   if (html !== lastRows) $('st-rows').innerHTML = lastRows = html;
-  $('st-note').textContent = d.off ? `BC Transit's feed clock is ${Math.abs(d.off / 3600)} h out right now; bide corrects it.` : '';
+  $('st-note').textContent = stopFailed
+    ? "Couldn't refresh just now, so this board may be out of date."
+    : d.off ? `BC Transit's feed clock is ${Math.abs(d.off / 3600)} h out right now; bide corrects it.` : '';
 }
 setInterval(renderStop, 1000);
 $('stopcard').querySelector('.close').onclick = () => openStop(null);
@@ -809,6 +842,14 @@ function frame() {
     $('s-standing').textContent = st.n ? st.standing : '–';
     $('s-late').textContent = st.withDelay ? st.late : '–';
     $('s-bunch').textContent = st.n ? buses.bunches.length : '–';
+    const age = buses.feedAge();
+    const down = age > 600, late = age > 90;
+    const msg = down ? "Bus positions have stopped updating. The buses shown aren't moving." : late ? `Bus positions are ${Math.max(1, Math.floor(age / 60))} min old.` : '';
+    if ($('feed-warn').textContent !== msg) {
+      $('feed-warn').textContent = msg;
+      $('feed-warn').hidden = !msg;
+      $('feed-warn').classList.toggle('down', down);
+    }
     $('clock').textContent = new Date().toLocaleTimeString('en-CA', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
   }
   renderer.render(scene, camera);

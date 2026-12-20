@@ -129,6 +129,12 @@ body.loading .card { opacity: 0; transform: translateY(10px); pointer-events: no
 #brand { top: 16px; left: 16px; padding: 14px 18px 12px; min-width: 220px; }
 .brand-row { display: flex; align-items: baseline; gap: 10px; }
 .brand-place { color: var(--muted); font-size: 14px; font-weight: 500; }
+.feed-warn { margin: 8px 0 0; padding: 6px 10px; border-radius: 10px; font-size: 12px; line-height: 1.35; background: rgba(226, 160, 63, 0.18); color: #8a5a12; box-shadow: inset 3px 0 0 #e2a03f; }
+.feed-warn.down { background: rgba(214, 69, 58, 0.16); color: #a3342b; box-shadow: inset 3px 0 0 #d6453a; }
+body.night .feed-warn { color: #f1c27d; }
+body.night .feed-warn.down { color: #f3a39b; }
+.feed-warn[hidden] { display: none; }
+.retry { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .brand-meta { margin-top: 6px; font-size: 12.5px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
 #clock { font-family: var(--mono); color: var(--ink); font-weight: 600; }
 
