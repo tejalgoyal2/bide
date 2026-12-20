@@ -146,9 +146,9 @@
       <p id="st-note" class="muted small"></p>
     </article>
 
-    <article id="score" class="card hidden">
+    <article id="score" class="card hidden" role="dialog" aria-labelledby="score-title" tabindex="-1">
       <button class="close" aria-label="Close">×</button>
-      <h2>The honest scoreboard</h2>
+      <h2 id="score-title">The honest scoreboard</h2>
       <p class="lede">
         Every BC Transit arrival prediction is recorded, then checked against when the bus actually got there.
         bide's models answer exactly the same questions, using only what was known at the time.
@@ -171,9 +171,9 @@
       </p>
     </article>
 
-    <article id="guide" class="card hidden" aria-label="Guide to the map">
+    <article id="guide" class="card hidden" role="dialog" aria-labelledby="guide-title" tabindex="-1">
       <button class="close" aria-label="Close">×</button>
-      <h2>What you're looking at</h2>
+      <h2 id="guide-title">What you're looking at</h2>
       <p class="lede">A live 3D map of Greater Victoria. Everything marked <b>live</b> comes from a public feed and refreshes on its own; the time it updates is noted.</p>
 
       <h3>Buses <span class="tag live">live · every 10 s</span></h3>
@@ -217,9 +217,9 @@
       <p class="keys"><span>Drag to move</span><span>Scroll or pinch to zoom</span><span>Right-drag or twist two fingers to turn</span><span><kbd>Q</kbd> <kbd>E</kbd> turn</span><span><kbd>N</kbd> face north</span><span><kbd>?</kbd> this guide</span></p>
     </article>
 
-    <article id="alerts" class="card hidden">
+    <article id="alerts" class="card hidden" role="dialog" aria-labelledby="alerts-title" tabindex="-1">
       <button class="close" aria-label="Close">×</button>
-      <h2>Service alerts</h2>
+      <h2 id="alerts-title">Service alerts</h2>
       <div id="alerts-list"></div>
     </article>
 

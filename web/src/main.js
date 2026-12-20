@@ -180,7 +180,7 @@ $('t-out').onchange = (e) => outages.setEnabled(e.target.checked);
 $('layers-toggle').onclick = () => {
   const open = $('layers').classList.toggle('open');
   $('layers-toggle').setAttribute('aria-expanded', open);
-  if (open) $('layer-list').open = true;
+  if (open) { $('layer-list').open = true; hidePanel(false); }
 };
 $('t-labels').onchange = (e) => ($('labels').style.display = e.target.checked ? '' : 'none');
 // Home: looking north over the Inner Harbour, downtown and on up the peninsula.
@@ -268,16 +268,67 @@ async function loadStatus() {
 }
 loadStatus();
 setInterval(loadStatus, 60000);
-$('score-open').onclick = () => $('score').classList.remove('hidden');
-$('score').querySelector('.close').onclick = () => $('score').classList.add('hidden');
-// The guide: what everything on the map is. Offered once to first-time visitors.
-const openGuide = (on = true) => $('guide').classList.toggle('hidden', !on);
-$('guide-open').onclick = () => openGuide();
-$('guide').querySelector('.close').onclick = () => openGuide(false);
+// --- panels ---------------------------------------------------------------
+// The scoreboard, the guide and the alerts are floating panels, and one is
+// open at a time. A click outside, Esc or the × closes it, and focus goes back
+// to the button that opened it. Esc then works down the list: panel, Layers
+// sheet, stop card, bus card.
+const panels = { score: $('score'), guide: $('guide'), alerts: $('alerts') };
+let openName = null, openedFrom = null, swallowTap = false;
+function closeLayers(restore = false) {
+  if (!$('layers').classList.contains('open')) return;
+  $('layers').classList.remove('open');
+  $('layers-toggle').setAttribute('aria-expanded', 'false');
+  if (restore) $('layers-toggle').focus({ preventScroll: true });
+}
+function showPanel(name, from = document.activeElement) {
+  if (openName === name) return;
+  if (openName) hidePanel(false);
+  closeLayers();
+  $('guide-hint').classList.remove('on');
+  openName = name;
+  // The hint is gone once it's used; on a phone the Layers sheet closes behind us.
+  const inSheet = $('layers-toggle').offsetParent && from?.closest?.('#layers');
+  openedFrom = from === $('guide-hint') ? $('guide-open') : inSheet ? $('layers-toggle') : from;
+  panels[name].classList.remove('hidden');
+  panels[name].focus({ preventScroll: true });
+}
+function hidePanel(restore = true) {
+  if (!openName) return;
+  panels[openName].classList.add('hidden');
+  const back = openedFrom;
+  openName = openedFrom = null;
+  if (restore && back?.isConnected && back !== document.body) back.focus({ preventScroll: true });
+  if (document.activeElement?.closest?.('.hidden')) document.activeElement.blur();
+}
+for (const el of Object.values(panels)) el.querySelector('.close').onclick = () => hidePanel();
+$('score-open').onclick = (e) => showPanel('score', e.currentTarget);
+$('guide-open').onclick = (e) => showPanel('guide', e.currentTarget);
+$('alerts-open').onclick = (e) => showPanel('alerts', e.currentTarget);
+$('guide-hint').onclick = (e) => showPanel('guide', e.currentTarget);
+
+// Anything pressed outside the open panel or the Layers sheet closes it. A
+// press on the map closes the panel only: it doesn't also pick a bus.
+const OPENERS = '#score-open, #guide-open, #alerts-open, #guide-hint, #layers-toggle';
+document.addEventListener('pointerdown', (e) => {
+  const t = e.target;
+  if (openName && !panels[openName].contains(t) && !t.closest(OPENERS)) {
+    hidePanel();
+    if (t === canvas) swallowTap = true;
+  }
+  if ($('layers').classList.contains('open') && !$('layers').contains(t) && !t.closest(OPENERS)) closeLayers();
+}, true);
+addEventListener('pointerup', () => setTimeout(() => (swallowTap = false)));
+addEventListener('pointercancel', () => setTimeout(() => (swallowTap = false)));
+
 addEventListener('keydown', (e) => {
-  if (e.target.closest?.('input, textarea')) return;
-  if (e.key === '?') openGuide($('guide').classList.contains('hidden'));
-  if (e.key === 'Escape') { openGuide(false); $('score').classList.add('hidden'); $('alerts').classList.add('hidden'); }
+  if (e.target.closest?.('input, textarea') || e.metaKey || e.ctrlKey) return;
+  if (e.key === '?') openName === 'guide' ? hidePanel() : showPanel('guide');
+  if (e.key !== 'Escape') return;
+  if (openName) hidePanel();
+  else if ($('layers').classList.contains('open')) closeLayers(true);
+  else if (stopOpen) openStop(null);
+  else if (selected) select(null);
 });
 try {
   if (!localStorage.getItem('bide-guided')) {
@@ -286,7 +337,6 @@ try {
     localStorage.setItem('bide-guided', '1');
   }
 } catch { /* private mode: no hint */ }
-$('guide-hint').onclick = () => { $('guide-hint').classList.remove('on'); openGuide(); };
 
 // --- the scoreboard ---------------------------------------------------------
 const mmss = (s) => (s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')} s`);
@@ -429,8 +479,6 @@ setInterval(loadAlerts, 5 * 60e3);
 // Polling pauses in a background tab (each call is a Worker and Durable Object
 // request against the free tier's daily caps); catch up when it comes back.
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadNow(); loadAlerts(); loadStatus(); } });
-$('alerts-open').onclick = () => $('alerts').classList.remove('hidden');
-$('alerts').querySelector('.close').onclick = () => $('alerts').classList.add('hidden');
 
 // --- picking --------------------------------------------------------------
 let selected = null;
@@ -493,6 +541,7 @@ function renderTrip() {
 }
 
 function select(b) {
+  if (b) closeLayers();
   if (b !== selected) { tripData = null; $('b-next').hidden = true; }
   selected = b;
   $('bus').classList.toggle('hidden', !b);
@@ -526,6 +575,7 @@ function refreshCard() {
 }
 setInterval(refreshCard, 1000);
 controls.state.onTap = (x, y) => {
+  if (swallowTap) return;
   if (eggs.tap(x, y)) return;
   const b = busAtScreen(x, y);
   if (b) { openStop(null); select(b); return; }
@@ -539,6 +589,7 @@ controls.state.onTap = (x, y) => {
 let stopOpen = null, stopData = null, stopTimer = 0;
 function openStop(st) {
   clearTimeout(stopTimer);
+  if (st) closeLayers();
   stopOpen = st; stopData = null;
   stops.select(st ? st.i : null);
   $('stopcard').classList.toggle('hidden', !st);
