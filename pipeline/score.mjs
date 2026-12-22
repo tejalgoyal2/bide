@@ -14,15 +14,16 @@
 //    day for use on the next, and post the result to the site.
 //
 // Usage: node pipeline/score.mjs --date 2026-11-01 [--dry]
+//        (the nightly run, nightly.mjs, works out which days need scoring)
 // Env:   BIDE_KEY (required), BIDE_URL (default: the deployed site)
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { decodeVehicles } from '../shared/gtfsrt.js';
+import { TZ, dayWindow, lastFinished } from './days.mjs';
 import { bideAt, featuresAt, plusAt, LEAD_BANDS, band, blendParams } from '../shared/model.js';
 
 const URL_BASE = process.env.BIDE_URL || 'https://bide.tgoyal.me';
 const KEY = process.env.BIDE_KEY;
-const TZ = 'America/Vancouver';
 const args = Object.fromEntries(
   process.argv.slice(2).map((a, i, all) => (a.startsWith('--') ? [a.slice(2), all[i + 1]?.startsWith('--') ? true : all[i + 1] ?? true] : null)).filter(Boolean),
 );
@@ -33,28 +34,12 @@ const DEFAULT_PARAMS = { rho: 0.95, gamma: 0.5, beta: 0, c: 0 };
 if (!KEY) throw new Error('BIDE_KEY is not set');
 
 // --- time ---------------------------------------------------------------------
-function tzOffset(t) {
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat('en-CA', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
-      .formatToParts(new Date(t)).map((x) => [x.type, x.value]),
-  );
-  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - t;
-}
-function localTime(date, hour) {
-  const [y, m, d] = date.split('-').map(Number);
-  let t = Date.UTC(y, m - 1, d, hour);
-  t -= tzOffset(t);
-  t = Date.UTC(y, m - 1, d, hour) - tzOffset(t);
-  return t / 1000;
-}
 const localHour = (t) => new Date(t * 1000).toLocaleString('en-CA', { timeZone: TZ, hour: 'numeric', hourCycle: 'h23' }) % 24;
 
-const yesterday = () => new Date(Date.now() - 86400e3).toLocaleDateString('en-CA', { timeZone: TZ });
-const DATE = args.date && args.date !== true ? args.date : yesterday();
-// A service day runs 3 am to 3 am, so late-night trips stay with their day.
-const FROM = Math.floor(localTime(DATE, 3));
+const DATE = args.date && args.date !== true ? args.date : lastFinished();
+const [FROM, TO] = dayWindow(DATE);
 const SERVICE = DATE.replace(/-/g, '');
-const TO = Math.floor(FROM + 86400 + (localTime(DATE, 3) === localTime(DATE, 3) ? 0 : 0));
+if (!DRY && Date.now() < TO * 1000) throw new Error(`${DATE} is not over until ${new Date(TO * 1000).toISOString()}`);
 
 // --- fetching -----------------------------------------------------------------
 async function exportRows(table) {

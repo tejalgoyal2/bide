@@ -2,9 +2,11 @@
 // when something needs a person; prints warnings for things that will
 // probably sort themselves out.
 //   fail: recorder stopped | storage near the cap | no scoreboard for 2 days
-//         | an endpoint erroring | bide well behind BC Transit for 3 days
+//         | a day missing from the scoreboard | an endpoint erroring | bide well behind BC Transit for 3 days
 //   warn: no AI line | no headlines | timetable older than 60 days
 // Usage: node pipeline/health.mjs    Env: BIDE_URL (default: the live site)
+
+import { unscored } from './days.mjs';
 
 const URL_BASE = process.env.BIDE_URL || 'https://bide.tgoyal.me';
 const fails = [], warns = [], notes = [];
@@ -35,6 +37,9 @@ await check('scoreboard', async () => {
   const latest = days[0].date;
   const age = (Date.now() - Date.parse(latest + 'T12:00:00-08:00')) / 86400e3;
   if (age > 2.5) fails.push(`scoreboard: latest scored day is ${latest}; the nightly run may be failing`);
+  // The nightly run fills gaps, so one that is still here needs a person.
+  const gaps = unscored(days).filter((d) => d < latest);
+  if (gaps.length) fails.push(`scoreboard: ${gaps.join(', ')} not scored, or scored before the day was over; recordings go after 30 days`);
   // Fair comparison: BC Transit with its clock put right, where scored.
   const lost = days.slice(0, 3).filter((d) => {
     const bct = (d.overall.officialFixed || d.overall.official).mae;

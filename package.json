@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "test": "node --test pipeline/days.test.mjs",
     "deploy": "npm run build && wrangler deploy",
     "bake": "node scripts/bake-gtfs.mjs && node scripts/bake-map.mjs && node scripts/bake-buildings.mjs && node scripts/bake-streets.mjs"
   },

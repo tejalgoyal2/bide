@@ -1,5 +1,6 @@
-# Every night, score the previous Victoria service day and publish it to the
-# site. Runs after the 3 am service-day boundary (Pacific time).
+# Every night, score the Victoria service days that are over and not scored yet
+# (normally just yesterday) and publish them to the site. Runs after the 3 am
+# service-day boundary (Pacific time); a late start skips nothing.
 name: scoreboard
 
 on:
@@ -8,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       date:
-        description: 'Service day to score (YYYY-MM-DD); default is yesterday in Victoria'
+        description: 'Service day to score (YYYY-MM-DD); default is every finished day without a score'
         required: false
 
 jobs:
@@ -29,7 +30,7 @@ jobs:
           DATE: ${{ inputs.date }}
         run: |
           if [ -z "$DATE" ]; then
-            node pipeline/score.mjs
+            node pipeline/nightly.mjs
           else
             case "$DATE" in
               [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) node pipeline/score.mjs --date "$DATE" ;;
